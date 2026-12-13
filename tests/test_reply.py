@@ -92,14 +92,19 @@ class RespondTests(unittest.TestCase):
         self.assertEqual(api.posted[0]["status"], f"@target {MSG}")
         self.assertEqual(api.posted[0]["in_reply_to_status_id"], 100)
 
+    def poll_recording_events(self):
+        """One poll that answers one mention; returns the wait and the post in the order they happened."""
+        api = FakeApi([mention(100)])
+        events = []
+        api.update_status = lambda **kw: events.append("post")
+        with mock.patch.object(reply.time, "sleep", side_effect=events.append):
+            reply.respond_to_mentions(api, "target", MSG, OWN, {})
+        return events
+
     def test_reply_goes_out_after_a_random_wait_of_60_to_120_seconds(self):
         waits = []
         for _ in range(40):
-            api = FakeApi([mention(100)])
-            events = []
-            api.update_status = lambda **kw: events.append("post")
-            with mock.patch.object(reply.time, "sleep", side_effect=events.append):
-                reply.respond_to_mentions(api, "target", MSG, OWN, {})
+            events = self.poll_recording_events()
             self.assertEqual(len(events), 2, events)
             wait, posted = events
             self.assertEqual(posted, "post")
@@ -123,9 +128,9 @@ class MainWiringTests(unittest.TestCase):
             mock.patch.object(reply, "build_api", return_value=api),
             mock.patch.object(reply, "respond_to_mentions", polls),
             mock.patch.object(reply.time, "sleep", side_effect=[None, None, None, StopLoop()]),
+            self.assertRaises(KeyboardInterrupt),
         ):
-            with self.assertRaises(KeyboardInterrupt):
-                reply.main()
+            reply.main()
         bound = [POLL_SIGNATURE.bind(*c.args, **c.kwargs).arguments for c in polls.call_args_list]
         self.assertEqual([b["own_id"] for b in bound], [OWN] * 3)
         self.assertIsInstance(bound[0]["state"], dict)

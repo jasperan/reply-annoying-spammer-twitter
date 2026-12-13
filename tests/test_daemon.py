@@ -99,6 +99,7 @@ class ProcessTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 timeout=60,
+                check=False,
             )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertRegex(
@@ -135,12 +136,10 @@ class MainLoopTests(unittest.TestCase):
             mock.patch.object(reply, "build_api", return_value=self.api),
             mock.patch.object(reply, "respond_to_mentions", self.poll),
             mock.patch.object(reply.time, "sleep", self.sleep),
+            self.assertRaises(BaseException) as stopped,
         ):
-            try:
-                reply.main()
-            except BaseException as stopped:
-                return stopped
-        self.fail("main() returned instead of looping")
+            reply.main()
+        return stopped.exception
 
     def test_any_exception_is_survived_and_polling_goes_on_every_60_seconds(self):
         stopped = self.run_main(
